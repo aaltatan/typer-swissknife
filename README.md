@@ -33,8 +33,9 @@ from typer_swissknife import add_typer, command
 app = typer.Typer()
 admin = typer.Typer()
 
-@command(app, name="list", aliases=("ls",))
+@command(app, name="list", aliases=("ls",), ascii_name="List")
 def list_items():
+    """List all items."""
     print("Listing items...")
 
 @command(admin, aliases=("rm",))
@@ -53,6 +54,21 @@ add_typer(
 if __name__ == "__main__":
     app()
 ```
+
+- `list`, `ls`, `admin` and `a` all work; the help lists them once as `list (ls)` and `admin (a)`.
+- `ascii_name` draws a banner at the top of that command's or group's `--help` page,
+  while the commands list keeps the plain help text. Use `ascii_font` to pick any
+  [pyfiglet font](https://github.com/pwaller/pyfiglet) (default: `ansi_shadow`).
+- The banner is formatted for the app's `rich_markup_mode` (`"rich"`, `"markdown"` or `None`).
+
+## Development
+
+```bash
+uv sync
+uv run pytest
+```
+
+Tests run with branch coverage, and the run fails below 100%.
 
 ## Project philosophy
 
