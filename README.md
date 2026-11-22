@@ -16,6 +16,7 @@ It focuses on a small set of practical helpers for common CLI patterns such as a
 - Alias-aware command decorators
 - Nested Typer app registration
 - Optional ASCII-enhanced help sections
+- Undeclared options collected into `**kwargs`
 - Simple integration into existing Typer projects
 
 ## Installation
@@ -60,6 +61,55 @@ if __name__ == "__main__":
   while the commands list keeps the plain help text. Use `ascii_font` to pick any
   [pyfiglet font](https://github.com/pwaller/pyfiglet) (default: `ansi_shadow`).
 - The banner is formatted for the app's `rich_markup_mode` (`"rich"`, `"markdown"` or `None`).
+
+## Undeclared options with `**kwargs`
+
+Typer only accepts options that you declare. With `command`, a function that takes
+`**kwargs` also receives any option you did not declare:
+
+```python
+import typer
+from typer_swissknife import command
+
+app = typer.Typer()
+
+@command(app)
+def some_command(name: str, **options: int):
+    print(name, options)
+
+if __name__ == "__main__":
+    app()
+```
+
+```console
+$ some-command Abdullah --num1 10 --num2 20
+Abdullah {'num1': 10, 'num2': 20}
+
+$ some-command Abdullah --num1=10 --page-size=50
+Abdullah {'num1': 10, 'page_size': 50}
+
+$ some-command Abdullah --num1 abc
+Usage: some-command [OPTIONS] NAME
+Try 'some-command --help' for help.
+┌─ Error ─────────────────────────────────────────────┐
+│ Invalid value: 'abc' is not a valid integer.        │
+└─────────────────────────────────────────────────────┘
+```
+
+- Both `--key value` and `--key=value` work. Dashes in a name become underscores (`--page-size` gives `page_size`).
+- Each value is converted with the annotation of `**kwargs` (`int`, `float`, `bool`, ...).
+  Without an annotation, values stay strings:
+
+  ```python
+  @command(app)
+  def tag(**labels):
+      print(labels)  # tag --env prod --tier 2  ->  {'env': 'prod', 'tier': '2'}
+  ```
+
+- Declared parameters work as usual, alongside the undeclared ones.
+- These inputs exit with a usage error: an option with no value (such as a bare `--verbose`), a stray positional word,
+  and an option that has the same name as a declared parameter.
+- Undeclared options are not listed in `--help`.
 
 ## Development
 

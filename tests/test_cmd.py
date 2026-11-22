@@ -250,3 +250,64 @@ class TestPassThrough:
             assert cmd.deprecated
             assert not cmd.add_help_option
             assert cmd.context_settings == {"max_content_width": 120}
+
+
+class TestExtraOptions:
+    def make(self, received: dict[str, object]) -> typer.Typer:
+        app = make_app()
+
+        @command(app)
+        def some_command(name: str, **options: int) -> None:
+            received.update(name=name, options=options)
+
+        return app
+
+    @pytest.mark.parametrize(
+        "args",
+        [("--num1", "10", "--num-2", "20"), ("--num1=10", "--num-2=20")],
+    )
+    def test_collects_undeclared_options(self, invoke: Invoke, args: tuple[str, ...]) -> None:
+        received: dict[str, object] = {}
+
+        result = invoke(self.make(received), "some-command", "Abdullah", *args)
+
+        assert result.exit_code == 0, result.output
+        assert received == {"name": "Abdullah", "options": {"num1": 10, "num_2": 20}}
+
+    def test_works_without_extra_options(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        result = invoke(self.make(received), "some-command", "Abdullah")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"name": "Abdullah", "options": {}}
+
+    def test_keeps_strings_without_annotation_and_user_context_settings(self, invoke: Invoke) -> None:
+        app = make_app()
+        received: dict[str, object] = {}
+
+        @command(app, context_settings={"help_option_names": ["-h"]})
+        def some_command(**options) -> None:  # noqa: ANN003
+            received.update(options)
+
+        assert invoke(app, "some-command", "--x", "-5").exit_code == 0
+        assert received == {"x": "-5"}
+        assert invoke(app, "some-command", "-h").exit_code == 0
+
+    @pytest.mark.parametrize(
+        ("args", "error"),
+        [
+            (("--num1", "abc"), "is not a valid integer"),
+            (("--num1",), "requires a value"),
+            (("--num1", "--num2", "2"), "requires a value"),
+            (("stray",), "unexpected extra argument"),
+            (("--", "1"), "unexpected extra argument"),
+            (("--1x", "1"), "Invalid option name"),
+            (("--name", "5"), "clashes with a declared parameter"),
+        ],
+    )
+    def test_rejects_bad_input(self, invoke: Invoke, args: tuple[str, ...], error: str) -> None:
+        result = invoke(self.make({}), "some-command", "Abdullah", *args)
+
+        assert result.exit_code == 2
+        assert error in result.output

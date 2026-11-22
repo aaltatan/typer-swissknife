@@ -1,10 +1,14 @@
 """Register Typer commands with aliases and an optional ASCII-art banner."""
 
+import functools
 import inspect
 from collections.abc import Callable, Iterable
 from typing import Any
 
 import typer
+from typer._click.exceptions import UsageError
+from typer._click.globals import get_current_context
+from typer._click.types import ParamType, convert_type
 from typer.core import TyperCommand
 from typer.main import get_command_name
 from typer.models import CommandFunctionType, Default
@@ -41,6 +45,12 @@ def command(  # noqa: PLR0913
     When `ascii_name` is given, the command's help page starts with
     `ascii_name` drawn as an ASCII-art banner. The commands list still shows
     the plain help text.
+
+    When the function takes `**kwargs`, undeclared options such as
+    `--num1 10` or `--num1=10` are collected into it, with dashes in the
+    name turned into underscores. Each value is converted with the
+    annotation of `**kwargs` (for example `**options: int`), or kept as a
+    string when it has none.
 
     Args:
         app: The Typer app to add the command to.
@@ -101,9 +111,11 @@ def command(  # noqa: PLR0913
             if short_help_text is None:
                 short_help_text = first_paragraph(body) or BLANK_SHORT_HELP
 
+        target, extra_settings = _with_extra_options(fn)
+
         kwargs: dict[str, Any] = {
             "cls": cls,
-            "context_settings": context_settings,
+            "context_settings": {**extra_settings, **(context_settings or {})} or None,
             "help": help_text,
             "epilog": epilog,
             "short_help": short_help_text,
@@ -116,9 +128,78 @@ def command(  # noqa: PLR0913
 
         if alias_names:
             for hidden_name in (command_name, *alias_names):
-                app.command(hidden_name, hidden=True, **kwargs)(fn)
+                app.command(hidden_name, hidden=True, **kwargs)(target)
 
-        app.command(format_display_name(command_name, alias_names), hidden=hidden, **kwargs)(fn)
+        app.command(format_display_name(command_name, alias_names), hidden=hidden, **kwargs)(target)
+
         return fn
 
     return decorator
+
+
+def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dict[str, Any]]:
+    """Wrap `fn` so undeclared options are passed to its `**kwargs`.
+
+    Returns `fn` and no context settings when it has no `**kwargs`.
+    """
+    signature = inspect.signature(fn)
+    var_keyword = next((p for p in signature.parameters.values() if p.kind is p.VAR_KEYWORD), None)
+
+    if var_keyword is None:
+        return fn, {}
+
+    annotation = (
+        None if var_keyword.annotation is inspect.Parameter.empty else var_keyword.annotation
+    )
+    param_type = convert_type(annotation)
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        ctx = get_current_context()
+        extra = _parse_extra_options(ctx.args, param_type, ctx)
+
+        clashes = extra.keys() & kwargs.keys()
+
+        if clashes:
+            msg = f"Option --{min(clashes).replace('_', '-')} clashes with a declared parameter"
+            raise UsageError(msg, ctx)
+
+        return fn(*args, **kwargs, **extra)
+
+    # Typer builds its parameters from this signature, so `**kwargs` is left out.
+    wrapper.__signature__ = signature.replace(  # type: ignore[attr-defined]
+        parameters=[p for p in signature.parameters.values() if p is not var_keyword],
+    )
+
+    return wrapper, {"allow_extra_args": True, "ignore_unknown_options": True}
+
+
+def _parse_extra_options(
+    args: list[str], param_type: ParamType, ctx: typer.Context
+) -> dict[str, Any]:
+    """Parse `--key value` and `--key=value` pairs from `args` into a dict."""
+    options: dict[str, Any] = {}
+    remaining = iter(args)
+
+    for arg in remaining:
+        if not arg.startswith("--") or arg == "--":
+            msg = f"Got unexpected extra argument ({arg})"
+            raise UsageError(msg, ctx)
+
+        flag, has_value, value = arg.partition("=")
+        key = flag[2:].replace("-", "_")
+
+        if not key.isidentifier():
+            msg = f"Invalid option name: {flag}"
+            raise UsageError(msg, ctx)
+
+        if not has_value:
+            value = next(remaining, None)
+
+            if value is None or value.startswith("--"):
+                msg = f"Option {flag} requires a value"
+                raise UsageError(msg, ctx)
+
+        options[key] = param_type.convert(value, None, ctx)
+
+    return options
