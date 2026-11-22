@@ -2,12 +2,13 @@ from collections.abc import Callable
 
 import pytest
 import typer
-from typer.core import TyperCommand, TyperGroup
+from typer._click.core import Command
+from typer.core import TyperGroup
 from typer.main import get_command
 from typer.testing import CliRunner, Result
 
 Invoke = Callable[..., Result]
-GetCommands = Callable[[typer.Typer], dict[str, TyperCommand | TyperGroup]]
+GetCommands = Callable[[typer.Typer], dict[str, Command]]
 
 
 @pytest.fixture
@@ -25,7 +26,7 @@ def invoke() -> Invoke:
 def get_commands() -> GetCommands:
     """Return the Click commands registered on a Typer app, keyed by name."""
 
-    def _get_commands(app: typer.Typer) -> dict[str, TyperCommand | TyperGroup]:
+    def _get_commands(app: typer.Typer) -> dict[str, Command]:
         group = get_command(app)
         assert isinstance(group, TyperGroup)
         return dict(group.commands)

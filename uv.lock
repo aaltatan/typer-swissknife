@@ -253,8 +253,29 @@ wheels = [
 ]
 
 [[package]]
+name = "typer-di"
+version = "0.1.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typer-slim" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b2/c5/252818853cfe303cef47d93fc87cae56ee8dce63b7a852b9e477225eaf76/typer_di-0.1.5.tar.gz", hash = "sha256:daf4c36350d7ae055f1ca9584089110cddef3109d4c9ed36b2fd319cb099eba1", size = 6360, upload-time = "2026-01-12T10:47:53.261Z" }
+
+[[package]]
+name = "typer-slim"
+version = "0.24.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typer" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a7/a7/e6aecc4b4eb59598829a3b5076a93aff291b4fdaa2ded25efc4e1f4d219c/typer_slim-0.24.0.tar.gz", hash = "sha256:f0ed36127183f52ae6ced2ecb2521789995992c521a46083bfcdbb652d22ad34", size = 4776, upload-time = "2026-02-16T22:08:51.2Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a7/24/5480c20380dfd18cf33d14784096dca45a24eae6102e91d49a718d3b6855/typer_slim-0.24.0-py3-none-any.whl", hash = "sha256:d5d7ee1ee2834d5020c7c616ed5e0d0f29b9a4b1dd283bdebae198ec09778d0e", size = 3394, upload-time = "2026-02-16T22:08:49.92Z" },
+]
+
+[[package]]
 name = "typer-swissknife"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "pyfiglet" },
@@ -265,6 +286,7 @@ dependencies = [
 dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "typer-di" },
 ]
 
 [package.metadata]
@@ -277,4 +299,5 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-cov", specifier = ">=7.0" },
+    { name = "typer-di", specifier = ">=0.1.5" },
 ]

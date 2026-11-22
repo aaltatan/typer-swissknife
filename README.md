@@ -92,10 +92,11 @@ $ some-command Abdullah --num1 abc
 Usage: some-command [OPTIONS] NAME
 Try 'some-command --help' for help.
 ┌─ Error ─────────────────────────────────────────────┐
-│ Invalid value: 'abc' is not a valid integer.        │
+│ Invalid value for --num1: 'abc' is not a valid int. │
 └─────────────────────────────────────────────────────┘
 ```
 
+- Undeclared options can go before, between or after the arguments (`some-command --num1 10 Abdullah` works too).
 - Both `--key value` and `--key=value` work. Dashes in a name become underscores (`--page-size` gives `page_size`).
 - Each value is converted with the annotation of `**kwargs` (`int`, `float`, `bool`, ...).
   Without an annotation, values stay strings:

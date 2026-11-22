@@ -1,5 +1,12 @@
+import enum
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
 import pytest
 import typer
+from typer.core import TyperCommand
+from typer.testing import Result
 from typer_swissknife import command, render_ascii_art
 
 from .conftest import GetCommands, Invoke
@@ -287,7 +294,7 @@ class TestExtraOptions:
         received: dict[str, object] = {}
 
         @command(app, context_settings={"help_option_names": ["-h"]})
-        def some_command(**options) -> None:  # noqa: ANN003
+        def some_command(**options) -> None:  # type: ignore[no-untyped-def]  # noqa: ANN003
             received.update(options)
 
         assert invoke(app, "some-command", "--x", "-5").exit_code == 0
@@ -297,7 +304,7 @@ class TestExtraOptions:
     @pytest.mark.parametrize(
         ("args", "error"),
         [
-            (("--num1", "abc"), "is not a valid integer"),
+            (("--num1", "abc"), "is not a valid int"),
             (("--num1",), "requires a value"),
             (("--num1", "--num2", "2"), "requires a value"),
             (("stray",), "unexpected extra argument"),
@@ -311,3 +318,405 @@ class TestExtraOptions:
 
         assert result.exit_code == 2
         assert error in result.output
+
+
+class Color(enum.Enum):
+    RED = "red"
+    GREEN = "green"
+
+
+def run_command(invoke: Invoke, fn: Callable[..., Any], *args: str, **options: Any) -> Result:
+    """Register `fn` with `command` on a fresh app and invoke it with `args`."""
+    app = make_app()
+    command(app, **options)(fn)
+
+    return invoke(app, *args)
+
+
+class TestExtraOptionTypes:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [("true", True), ("yes", True), ("1", True), ("false", False), ("no", False), ("off", False)],
+    )
+    def test_converts_bool(self, invoke: Invoke, value: str, expected: bool) -> None:  # noqa: FBT001
+        received: dict[str, object] = {}
+
+        def flags(**options: bool) -> None:
+            received.update(options)
+
+        result = run_command(invoke, flags, "flags", "--debug", value)
+
+        assert result.exit_code == 0, result.output
+        assert received == {"debug": expected}
+
+    def test_rejects_invalid_bool(self, invoke: Invoke) -> None:
+        def flags(**options: bool) -> None: ...
+
+        result = run_command(invoke, flags, "flags", "--debug", "maybe")
+
+        assert result.exit_code == 2
+        assert "maybe" in result.output
+
+    def test_converts_float(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def scale(**factors: float) -> None:
+            received.update(factors)
+
+        result = run_command(invoke, scale, "scale", "--x", "1.5", "--y", "2")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"x": 1.5, "y": 2.0}
+
+    def test_keeps_explicit_str(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def tag(**labels: str) -> None:
+            received.update(labels)
+
+        result = run_command(invoke, tag, "tag", "--tier", "2", "--env", "prod")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"tier": "2", "env": "prod"}
+
+    def test_converts_enum_by_value(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def paint(**colors: Color) -> None:
+            received.update(colors)
+
+        result = run_command(invoke, paint, "paint", "--wall", "red", "--door", "green")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"wall": Color.RED, "door": Color.GREEN}
+
+    def test_rejects_unknown_enum_value(self, invoke: Invoke) -> None:
+        def paint(**colors: Color) -> None: ...
+
+        result = run_command(invoke, paint, "paint", "--wall", "blue")
+
+        assert result.exit_code == 2
+        assert "blue" in result.output
+
+    def test_converts_with_any_callable(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def export(**paths: Path) -> None:
+            received.update(paths)
+
+        result = run_command(invoke, export, "export", "--out", "report.txt")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"out": Path("report.txt")}
+
+
+class TestExtraOptionValues:
+    def collect(self, invoke: Invoke, *args: str) -> dict[str, object]:
+        received: dict[str, object] = {}
+
+        def config(**settings: str) -> None:
+            received.update(settings)
+
+        result = run_command(invoke, config, "config", *args)
+
+        assert result.exit_code == 0, result.output
+
+        return received
+
+    def test_accepts_negative_numbers_as_values(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def move(**offsets: int) -> None:
+            received.update(offsets)
+
+        result = run_command(invoke, move, "move", "--dx", "-5", "--dy=-3")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"dx": -5, "dy": -3}
+
+    def test_splits_only_on_first_equals_sign(self, invoke: Invoke) -> None:
+        assert self.collect(invoke, "--filter=name=bob") == {"filter": "name=bob"}
+
+    def test_accepts_empty_value_with_equals_sign(self, invoke: Invoke) -> None:
+        assert self.collect(invoke, "--prefix=") == {"prefix": ""}
+
+    def test_accepts_value_with_spaces(self, invoke: Invoke) -> None:
+        assert self.collect(invoke, "--title", "Hello World") == {"title": "Hello World"}
+
+    def test_last_repeated_option_wins(self, invoke: Invoke) -> None:
+        assert self.collect(invoke, "--env", "dev", "--env", "prod") == {"env": "prod"}
+
+    def test_mixes_both_forms(self, invoke: Invoke) -> None:
+        assert self.collect(invoke, "--a", "1", "--b=2", "--c", "3") == {"a": "1", "b": "2", "c": "3"}
+
+    def test_keeps_underscores_and_python_keywords(self, invoke: Invoke) -> None:
+        assert self.collect(invoke, "--page_size", "5", "--class", "x") == {"page_size": "5", "class": "x"}
+
+    def test_rejects_empty_value_for_int(self, invoke: Invoke) -> None:
+        def move(**offsets: int) -> None: ...
+
+        result = run_command(invoke, move, "move", "--dx=")
+
+        assert result.exit_code == 2
+        assert "is not a valid int" in result.output
+
+    @pytest.mark.parametrize("arg", ["-x", "-"])
+    def test_rejects_short_options(self, invoke: Invoke, arg: str) -> None:
+        def config(**settings: str) -> None: ...
+
+        result = run_command(invoke, config, "config", arg, "1")
+
+        assert result.exit_code == 2
+        assert "unexpected extra argument" in result.output
+
+    def test_rejects_name_with_invalid_characters(self, invoke: Invoke) -> None:
+        def config(**settings: str) -> None: ...
+
+        result = run_command(invoke, config, "config", "--a.b", "1")
+
+        assert result.exit_code == 2
+        assert "Invalid option name" in result.output
+
+
+class TestExtraOptionScenarios:
+    def test_works_with_declared_options(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def deploy(env: str, replicas: int = typer.Option(1), **labels: str) -> None:
+            received.update(env=env, replicas=replicas, labels=labels)
+
+        result = run_command(invoke, deploy, "deploy", "prod", "--replicas", "3", "--team", "core")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"env": "prod", "replicas": 3, "labels": {"team": "core"}}
+
+    def test_declared_option_keeps_its_default(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def deploy(replicas: int = typer.Option(1), **labels: str) -> None:
+            received.update(replicas=replicas, labels=labels)
+
+        result = run_command(invoke, deploy, "deploy", "--team", "core")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"replicas": 1, "labels": {"team": "core"}}
+
+    def test_works_with_context_parameter(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def show(ctx: typer.Context, **options: int) -> None:
+            received.update(name=ctx.info_name, options=options)
+
+        result = run_command(invoke, show, "show", "--x", "4")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"name": "show", "options": {"x": 4}}
+
+    @pytest.mark.parametrize("called_as", ["list", "ls", "l"])
+    def test_works_through_aliases(self, invoke: Invoke, called_as: str) -> None:
+        received: dict[str, object] = {}
+
+        def list_items(**filters: str) -> None:
+            received.update(filters)
+
+        result = run_command(invoke, list_items, called_as, "--owner", "me", name="list", aliases=("ls", "l"))
+
+        assert result.exit_code == 0, result.output
+        assert received == {"owner": "me"}
+
+    def test_works_with_ascii_banner(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def users(**filters: str) -> None:
+            """Manage users."""
+            received.update(filters)
+
+        result = run_command(invoke, users, "users", "--role", "admin", ascii_name="Users")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"role": "admin"}
+
+    def test_help_lists_only_declared_parameters(self, invoke: Invoke) -> None:
+        def greet(name: str, **extra_options: int) -> None: ...
+
+        result = run_command(invoke, greet, "greet", "--help")
+
+        assert result.exit_code == 0
+        assert "name" in result.output.lower()
+        assert "extra" not in result.output.lower()
+
+    def test_command_without_kwargs_still_rejects_unknown_options(self, invoke: Invoke) -> None:
+        def greet(name: str) -> None: ...
+
+        result = run_command(invoke, greet, "greet", "Abdullah", "--num1", "10")
+
+        assert result.exit_code == 2
+        assert "No such option" in result.output
+
+    def test_other_commands_are_not_affected(self, invoke: Invoke) -> None:
+        app = make_app()
+
+        @command(app)
+        def greet(**options: int) -> None: ...
+
+        result = invoke(app, "other", "--num1", "10")
+
+        assert result.exit_code == 2
+        assert "No such option" in result.output
+
+    def test_user_context_settings_win(self, invoke: Invoke) -> None:
+        def greet(name: str, **options: int) -> None: ...
+
+        result = run_command(
+            invoke,
+            greet,
+            "greet",
+            "Abdullah",
+            "--num1",
+            "10",
+            context_settings={"ignore_unknown_options": False},
+        )
+
+        assert result.exit_code == 2
+        assert "No such option" in result.output
+
+    def test_decorated_function_can_be_called_directly(self) -> None:
+        app = make_app()
+
+        @command(app)
+        def total(**numbers: int) -> int:
+            return sum(numbers.values())
+
+        assert total(a=1, b=2) == 3
+
+
+class TestExtraOptionOrder:
+    def greet(self, invoke: Invoke, *args: str, **options: Any) -> tuple[Result, dict[str, object]]:
+        received: dict[str, object] = {}
+
+        def greet(name: str, **numbers: int) -> None:
+            received.update(name=name, numbers=numbers)
+
+        return run_command(invoke, greet, "greet", *args, **options), received
+
+    @pytest.mark.parametrize(
+        ("args", "expected"),
+        [
+            (("--num1", "10", "Abdullah"), {"num1": 10}),
+            (("--num1=10", "Abdullah"), {"num1": 10}),
+            (("--num1", "10", "--", "Abdullah"), {"num1": 10}),
+            (("--num1", "10", "Abdullah", "--num2", "20"), {"num1": 10, "num2": 20}),
+            (("--num1", "10", "--num2", "20", "Abdullah"), {"num1": 10, "num2": 20}),
+        ],
+    )
+    def test_accepts_extra_options_before_arguments(
+        self,
+        invoke: Invoke,
+        args: tuple[str, ...],
+        expected: dict[str, int],
+    ) -> None:
+        result, received = self.greet(invoke, *args)
+
+        assert result.exit_code == 0, result.output
+        assert received == {"name": "Abdullah", "numbers": expected}
+
+    def test_accepts_negative_value_before_arguments(self, invoke: Invoke) -> None:
+        result, received = self.greet(invoke, "--num1", "-5", "Abdullah")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"name": "Abdullah", "numbers": {"num1": -5}}
+
+    def test_missing_value_before_arguments_is_an_error(self, invoke: Invoke) -> None:
+        result, _ = self.greet(invoke, "--num1", "--num2", "2", "Abdullah")
+
+        assert result.exit_code == 2
+        assert "requires a value" in result.output
+
+    def test_stray_argument_is_reported_before_extra_options(self, invoke: Invoke) -> None:
+        result, _ = self.greet(invoke, "Abdullah", "stray", "--num1")
+
+        assert result.exit_code == 2
+        assert "unexpected extra argument (stray)" in result.output
+
+    @pytest.mark.parametrize(
+        "args",
+        [
+            ("--replicas", "3", "--team", "core", "prod"),
+            ("--replicas=3", "--team", "core", "prod"),
+            ("-r", "3", "--team", "core", "prod"),
+            ("--team", "core", "-r", "3", "prod"),
+        ],
+    )
+    def test_keeps_declared_option_values(self, invoke: Invoke, args: tuple[str, ...]) -> None:
+        received: dict[str, object] = {}
+
+        def deploy(env: str, replicas: int = typer.Option(1, "--replicas", "-r"), **labels: str) -> None:
+            received.update(env=env, replicas=replicas, labels=labels)
+
+        result = run_command(invoke, deploy, "deploy", *args)
+
+        assert result.exit_code == 0, result.output
+        assert received == {"env": "prod", "replicas": 3, "labels": {"team": "core"}}
+
+    def test_declared_option_value_may_start_with_dashes(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def note(title: str = typer.Option(""), **tags: str) -> None:
+            received.update(title=title, tags=tags)
+
+        result = run_command(invoke, note, "note", "--title", "--draft--", "--tag", "x")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"title": "--draft--", "tags": {"tag": "x"}}
+
+    @pytest.mark.parametrize("flag", ["--force", "--no-force"])
+    def test_declared_flag_does_not_take_a_value(self, invoke: Invoke, flag: str) -> None:
+        received: dict[str, object] = {}
+
+        def deploy(env: str, force: bool = typer.Option(False, "--force/--no-force"), **labels: str) -> None:  # noqa: FBT001
+            received.update(env=env, force=force, labels=labels)
+
+        result = run_command(invoke, deploy, "deploy", flag, "--team", "core", "prod")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"env": "prod", "force": flag == "--force", "labels": {"team": "core"}}
+
+    def test_extra_options_alone_do_not_trigger_no_args_is_help(self, invoke: Invoke) -> None:
+        received: dict[str, object] = {}
+
+        def config(**settings: str) -> None:
+            received.update(settings)
+
+        result = run_command(invoke, config, "config", "--env", "prod", no_args_is_help=True)
+
+        assert result.exit_code == 0, result.output
+        assert received == {"env": "prod"}
+
+    def test_keeps_custom_command_class(self, invoke: Invoke, get_commands: GetCommands) -> None:
+        class MyCommand(TyperCommand):
+            pass
+
+        app = make_app()
+        received: dict[str, object] = {}
+
+        @command(app, cls=MyCommand)
+        def greet(name: str, **numbers: int) -> None:
+            received.update(name=name, numbers=numbers)
+
+        result = invoke(app, "greet", "--num1", "10", "Abdullah")
+
+        assert result.exit_code == 0, result.output
+        assert received == {"name": "Abdullah", "numbers": {"num1": 10}}
+        assert isinstance(get_commands(app)["greet"], MyCommand)
+
+
+def test_any_annotation_keeps_strings(invoke: Invoke) -> None:
+    received: dict[str, object] = {}
+
+    def config(**settings: Any) -> None:
+        received.update(settings)
+
+    result = run_command(invoke, config, "config", "--tier", "2")
+
+    assert result.exit_code == 0, result.output
+    assert received == {"tier": "2"}

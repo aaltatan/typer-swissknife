@@ -143,7 +143,7 @@ def add_typer(  # noqa: PLR0913
         for hidden_name in (group_name, *alias_names):
             app.add_typer(sub_app, name=hidden_name, hidden=True, **kwargs)
 
-        display_name = format_display_name(group_name, alias_names)
+        display_name: str | None = format_display_name(group_name, alias_names)
     else:
         # An explicit `None` would override the name set on `sub_app`.
         display_name = _DEFAULT_NONE if name is None else name

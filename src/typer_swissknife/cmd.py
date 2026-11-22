@@ -3,13 +3,13 @@
 import functools
 import inspect
 from collections.abc import Callable, Iterable
-from typing import Any
+from typing import Any, Final
 
 import typer
+from typer._click.core import Command, Context, Parameter
 from typer._click.exceptions import UsageError
 from typer._click.globals import get_current_context
-from typer._click.types import ParamType, convert_type
-from typer.core import TyperCommand
+from typer.core import TyperCommand, TyperOption
 from typer.main import get_command_name
 from typer.models import CommandFunctionType, Default
 
@@ -112,9 +112,10 @@ def command(  # noqa: PLR0913
                 short_help_text = first_paragraph(body) or BLANK_SHORT_HELP
 
         target, extra_settings = _with_extra_options(fn)
+        command_cls = cls if target is fn else _with_extra_option_parsing(cls or TyperCommand)
 
         kwargs: dict[str, Any] = {
-            "cls": cls,
+            "cls": command_cls,
             "context_settings": {**extra_settings, **(context_settings or {})} or None,
             "help": help_text,
             "epilog": epilog,
@@ -148,17 +149,14 @@ def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dic
     if var_keyword is None:
         return fn, {}
 
-    annotation = (
-        None if var_keyword.annotation is inspect.Parameter.empty else var_keyword.annotation
-    )
-    param_type = convert_type(annotation)
+    annotation = var_keyword.annotation
 
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         ctx = get_current_context()
-        extra = _parse_extra_options(ctx.args, param_type, ctx)
+        extra = _parse_extra_options(ctx.args, annotation, ctx)
 
-        clashes = extra.keys() & kwargs.keys()
+        clashes = extra.keys() & ctx.params.keys()
 
         if clashes:
             msg = f"Option --{min(clashes).replace('_', '-')} clashes with a declared parameter"
@@ -174,9 +172,69 @@ def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dic
     return wrapper, {"allow_extra_args": True, "ignore_unknown_options": True}
 
 
-def _parse_extra_options(
-    args: list[str], param_type: ParamType, ctx: typer.Context
-) -> dict[str, Any]:
+class _ExtraOptionParsingMixin(Command):
+    """Move undeclared options after the other arguments before Click parses them.
+
+    Click hands an unknown option to the next positional argument, so
+    `cmd --num1 10 NAME` would set `NAME` to `--num1`.
+    """
+
+    def parse_args(self, ctx: Context, args: list[str]) -> list[str]:
+        if ctx.ignore_unknown_options:
+            args = _move_extra_options_last(args, self.get_params(ctx))
+
+        return super().parse_args(ctx, args)
+
+
+def _with_extra_option_parsing(base: type[TyperCommand]) -> type[TyperCommand]:
+    """Return a subclass of `base` that accepts undeclared options anywhere."""
+    return type(base.__name__, (_ExtraOptionParsingMixin, base), {})
+
+
+def _move_extra_options_last(args: list[str], params: list[Parameter]) -> list[str]:
+    """Return `args` with undeclared `--key value` pairs moved to the end."""
+    value_counts: dict[str, int] = {}
+
+    for param in params:
+        takes_values = isinstance(param, TyperOption) and not (param.is_flag or param.count)
+
+        for opt in (*param.opts, *param.secondary_opts):
+            value_counts[opt] = param.nargs if takes_values else 0
+
+    known: list[str] = []
+    extra: list[str] = []
+    index = 0
+
+    while index < len(args):
+        arg = args[index]
+        index += 1
+
+        if arg == "--":
+            known.extend(args[index - 1 :])
+
+            break
+
+        flag, has_value, _ = arg.partition("=")
+
+        if flag in value_counts:
+            known.append(arg)
+
+            if not has_value:
+                known.extend(args[index : index + value_counts[flag]])
+                index += value_counts[flag]
+        elif arg.startswith("--"):
+            extra.append(arg)
+
+            if not has_value and index < len(args) and not args[index].startswith("--"):
+                extra.append(args[index])
+                index += 1
+        else:
+            known.append(arg)
+
+    return [*known, *extra]
+
+
+def _parse_extra_options(args: list[str], annotation: Any, ctx: Context) -> dict[str, Any]:
     """Parse `--key value` and `--key=value` pairs from `args` into a dict."""
     options: dict[str, Any] = {}
     remaining = iter(args)
@@ -194,12 +252,45 @@ def _parse_extra_options(
             raise UsageError(msg, ctx)
 
         if not has_value:
-            value = next(remaining, None)
+            next_arg = next(remaining, None)
 
-            if value is None or value.startswith("--"):
+            if next_arg is None or next_arg.startswith("--"):
                 msg = f"Option {flag} requires a value"
                 raise UsageError(msg, ctx)
 
-        options[key] = param_type.convert(value, None, ctx)
+            value = next_arg
+
+        try:
+            options[key] = _convert(value, annotation)
+        except (ValueError, TypeError):
+            type_name = getattr(annotation, "__name__", str(annotation))
+            msg = f"Invalid value for {flag}: {value!r} is not a valid {type_name}."
+            raise UsageError(msg, ctx) from None
 
     return options
+
+
+# Same spellings Click accepts for boolean options.
+_TRUE_VALUES: Final = frozenset({"1", "true", "t", "yes", "y", "on"})
+_FALSE_VALUES: Final = frozenset({"0", "false", "f", "no", "n", "off"})
+
+
+def _convert(value: str, annotation: Any) -> Any:
+    """Convert `value` with the `**kwargs` annotation, keeping it a string if there is none.
+
+    Raises:
+        ValueError: If `value` is not valid for `annotation`.
+
+    """
+    if annotation in (inspect.Parameter.empty, Any, str):
+        return value
+
+    if annotation is bool:
+        lowered = value.strip().lower()
+
+        if lowered not in _TRUE_VALUES | _FALSE_VALUES:
+            raise ValueError(value)
+
+        return lowered in _TRUE_VALUES
+
+    return annotation(value)
