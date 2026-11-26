@@ -1,5 +1,7 @@
 # typer-swissknife
 
+**Documentation: <https://aaltatan.github.io/typer-swissknife/>**
+
 typer-swissknife is a lightweight companion library for [Typer](https://typer.tiangolo.com/) that helps you build cleaner, more expressive CLI applications.
 
 It focuses on a small set of practical helpers for common CLI patterns such as alias-aware commands, nested sub-apps, and richer help output.
