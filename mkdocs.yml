@@ -1,0 +1,83 @@
+site_name: typer-swissknife
+site_description: "A lightweight companion library for Typer: command and group aliases, ASCII-art help banners, and undeclared options collected into **kwargs."
+site_url: https://aaltatan.github.io/typer-swissknife/
+repo_url: https://github.com/aaltatan/typer-swissknife
+repo_name: aaltatan/typer-swissknife
+edit_uri: edit/main/docs/
+copyright: GPL-3.0-or-later
+
+theme:
+  name: material
+  icon:
+    logo: material/console
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep purple
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep purple
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - content.action.edit
+    - toc.follow
+
+nav:
+  - Home: index.md
+  - Installation: install.md
+  - User guide:
+      - guide/index.md
+      - Commands and aliases: guide/commands.md
+      - Command groups: guide/groups.md
+      - ASCII-art banners: guide/ascii.md
+      - Undeclared options (**kwargs): guide/extra-options.md
+  - Recipes: recipes.md
+  - Reference:
+      - reference/index.md
+      - API: reference/api.md
+      - Undeclared option syntax: reference/extra-options.md
+      - Exceptions and errors: reference/exceptions.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/aaltatan/typer-swissknife
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/typer-swissknife/
