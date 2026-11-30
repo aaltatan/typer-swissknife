@@ -3,6 +3,8 @@
 Complete, runnable CLIs. Each one is self-contained: save it as `app.py` and run it with
 `python app.py --help`.
 
+For management commands in a Django project, see [Django projects](guide/django.md).
+
 ## A git-style CLI with short aliases
 
 Common commands get short names, and the help stays readable because each command is

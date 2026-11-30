@@ -50,7 +50,7 @@ def build_class_app(app: typer.Typer, group: object) -> typer.Typer:
             continue
 
         if group is not cls or isinstance(raw, (staticmethod, classmethod)):
-            fn = getattr(group, attr_name)
+            fn = _unbound(getattr(group, attr_name))
         else:
             fn = _instantiating_command(cls, raw)
 
@@ -67,6 +67,20 @@ def build_class_app(app: typer.Typer, group: object) -> typer.Typer:
 def _kebab_case(class_name: str) -> str:
     """Return a class name such as `HTTPServer` or `UserRoles` as `http-server` or `user-roles`."""
     return get_command_name(_WORD_BOUNDARY.sub("-", class_name))
+
+
+def _unbound(method: Callable[..., Any]) -> Callable[..., Any]:
+    """Return a plain function that calls `method`.
+
+    django-typer reads `__func__` of a bound method, sees `self` and passes its
+    own command as `self`, so the bound method is hidden behind a function.
+    """
+
+    @functools.wraps(method)
+    def run(*args: Any, **kwargs: Any) -> Any:
+        return method(*args, **kwargs)
+
+    return run
 
 
 def _command_options(raw: object) -> dict[str, Any] | None:

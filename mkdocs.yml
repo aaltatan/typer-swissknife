@@ -50,6 +50,7 @@ nav:
       - Classes as command groups: guide/class-groups.md
       - ASCII-art banners: guide/ascii.md
       - Undeclared options (**kwargs): guide/extra-options.md
+      - Django projects: guide/django.md
   - Recipes: recipes.md
   - Reference:
       - reference/index.md

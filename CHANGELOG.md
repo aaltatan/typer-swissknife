@@ -4,6 +4,20 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `command` and `add_typer` no longer pass `cls=None` when `cls` is not given, so apps
+  with their own default command and group classes, such as django-typer's `Typer`,
+  keep them. A `**kwargs` command extends the app's default command class.
+- Commands of a class instance passed to `add_typer` are plain functions, so django-typer
+  no longer passes its own command as `self`.
+
+### Added
+
+- "Django projects" guide: django-typer, typer-di and typer-swissknife together.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

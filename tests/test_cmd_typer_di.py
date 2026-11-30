@@ -5,7 +5,7 @@ from typing import Annotated
 import pytest
 import typer
 from typer_di import Depends, TyperDI
-from typer_swissknife import command
+from typer_swissknife import add_typer, command
 
 from .conftest import GetCommands, Invoke
 
@@ -158,3 +158,23 @@ class TestTyperDI:
 
         assert command(app)(total) is total
         assert total(a=1, b=2) == 3
+
+
+class TestClassGroup:
+    def test_depends_in_init_and_method(self, invoke: Invoke) -> None:
+        app = make_app()
+
+        class Users:
+            def __init__(self, user: Annotated[str, Depends(get_user)]) -> None:
+                self.user = user
+
+            @command(aliases=("h",))
+            def hello(self, greeting: Annotated[str, Depends(get_greeting)], **extra: int) -> None:
+                typer.echo(f"{self.user} | {greeting} | {extra}")
+
+        add_typer(app, Users)
+
+        result = invoke(app, "users", "h", "-u", "bob", "--loud", "--n", "1")
+
+        assert result.exit_code == 0, result.output
+        assert result.output == "BOB | hi BOB! | {'n': 1}\n"

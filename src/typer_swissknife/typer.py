@@ -136,7 +136,6 @@ def add_typer(  # noqa: PLR0913
             short_help_text = first_paragraph(body) or BLANK_SHORT_HELP
 
     kwargs: dict[str, Any] = {
-        "cls": cls,
         "invoke_without_command": invoke_without_command,
         "no_args_is_help": no_args_is_help,
         "subcommand_metavar": subcommand_metavar,
@@ -152,6 +151,10 @@ def add_typer(  # noqa: PLR0913
         "deprecated": deprecated,
         "rich_help_panel": rich_help_panel,
     }
+
+    # Left out when unset, so apps such as django-typer's apply their own default class.
+    if not isinstance(cls, DefaultPlaceholder):
+        kwargs["cls"] = cls
 
     if alias_names:
         if group_name is None:

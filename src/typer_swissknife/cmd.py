@@ -163,10 +163,11 @@ def register_command(app: typer.Typer, fn: Callable[..., Any], options: dict[str
 
     target, extra_settings = _with_extra_options(fn)
     cls = options["cls"]
-    command_cls = cls if target is fn else _with_extra_option_parsing(cls or TyperCommand)
+
+    if target is not fn:
+        cls = _with_extra_option_parsing(cls or _default_command_cls(app))
 
     kwargs: dict[str, Any] = {
-        "cls": command_cls,
         "context_settings": {**extra_settings, **(options["context_settings"] or {})} or None,
         "help": help_text,
         "epilog": options["epilog"],
@@ -178,6 +179,10 @@ def register_command(app: typer.Typer, fn: Callable[..., Any], options: dict[str
         "rich_help_panel": options["rich_help_panel"],
     }
 
+    # Left out when unset, so apps such as django-typer's apply their own default class.
+    if cls is not None:
+        kwargs["cls"] = cls
+
     if alias_names:
         for hidden_name in (command_name, *alias_names):
             app.command(hidden_name, hidden=True, **kwargs)(target)
@@ -185,6 +190,27 @@ def register_command(app: typer.Typer, fn: Callable[..., Any], options: dict[str
     app.command(format_display_name(command_name, alias_names), hidden=options["hidden"], **kwargs)(
         target,
     )
+
+
+def _default_command_cls(app: typer.Typer) -> type[TyperCommand]:
+    """Return the default `cls` of `app.command()`, such as django-typer's `DTCommand`.
+
+    Walks the MRO, so a pass-through override like `TyperDI.command(*args, **kwargs)`
+    does not hide the default of the class it extends.
+    """
+    for klass in type(app).__mro__:
+        method = vars(klass).get("command")
+
+        if method is None:
+            continue
+
+        param = inspect.signature(method).parameters.get("cls")
+        default = getattr(param, "default", None)
+
+        if isinstance(default, type):
+            return default
+
+    return TyperCommand
 
 
 def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dict[str, Any]]:
