@@ -12,6 +12,8 @@ at import time, not when a user runs the CLI.
 | `ValueError` | `command`, `add_typer` | an alias is empty or whitespace only |
 | `ValueError` | `command`, `add_typer`, `render_ascii_art`, `get_ascii_help_text` | `ascii_name` / `text` / `title` is empty or whitespace only |
 | `ValueError` | `add_typer` | `aliases` are given but neither `name` nor `sub_app` has a name |
+| `ValueError` | `add_typer` | a class has no `@command()` methods, or a parameter that cannot be a command parameter ([details](../guide/class-groups.md#errors)) |
+| `TypeError` | `command` | `command()` without an app decorates a function that is not a method |
 | `pyfiglet.FontNotFound` | the same four | the font is not a known pyfiglet font |
 
 ```python

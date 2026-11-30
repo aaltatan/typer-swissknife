@@ -16,9 +16,12 @@ from typer.models import CommandFunctionType, Default
 from ._helpers import BLANK_SHORT_HELP, first_paragraph, format_display_name, normalize_aliases
 from .ascii import DEFAULT_ASCII_FONT, get_ascii_help_text
 
+# Attribute that holds the options of a method marked by `command()` without an app.
+COMMAND_OPTIONS_ATTR: Final = "__swissknife_command__"
+
 
 def command(  # noqa: PLR0913
-    app: typer.Typer,
+    app: typer.Typer | None = None,
     *,
     name: str | None = None,
     aliases: Iterable[str] | None = None,
@@ -52,8 +55,13 @@ def command(  # noqa: PLR0913
     annotation of `**kwargs` (for example `**options: int`), or kept as a
     string when it has none.
 
+    Without `app`, the decorated method is only marked as a command, with
+    these options. Nothing is registered until its class is passed to
+    `add_typer`. Methods without the decorator are not commands.
+
     Args:
-        app: The Typer app to add the command to.
+        app: The Typer app to add the command to. Leave it out to mark a
+            method of a class that is passed to `add_typer`.
         name: The command name. Defaults to the function name in kebab case.
         aliases: Other names the command can be called by. A single string
             is treated as one alias.
@@ -77,6 +85,8 @@ def command(  # noqa: PLR0913
 
     Raises:
         ValueError: If an alias is empty, or `ascii_name` is empty.
+        TypeError: If `app` is left out and the decorated function is not a
+            method defined in a class.
 
     Example:
     ```python
@@ -93,49 +103,88 @@ def command(  # noqa: PLR0913
     ```
 
     """
+    options: dict[str, Any] = {
+        "name": name,
+        "aliases": aliases,
+        "ascii_name": ascii_name,
+        "ascii_font": ascii_font,
+        "cls": cls,
+        "context_settings": context_settings,
+        "help": help,
+        "epilog": epilog,
+        "short_help": short_help,
+        "options_metavar": options_metavar,
+        "add_help_option": add_help_option,
+        "no_args_is_help": no_args_is_help,
+        "hidden": hidden,
+        "deprecated": deprecated,
+        "rich_help_panel": rich_help_panel,
+    }
 
     def decorator(fn: CommandFunctionType) -> CommandFunctionType:
-        command_name = name or get_command_name(fn.__name__)
-        alias_names = normalize_aliases(aliases, name=command_name)
+        if app is not None:
+            register_command(app, fn, options)
 
-        help_text = help
-        short_help_text = short_help
-        if ascii_name is not None:
-            body = help if help is not None else inspect.getdoc(fn)
-            help_text = get_ascii_help_text(
-                ascii_name,
-                body=body,
-                font=ascii_font,
-                markup_mode=app.rich_markup_mode,
-            )
-            if short_help_text is None:
-                short_help_text = first_paragraph(body) or BLANK_SHORT_HELP
+            return fn
 
-        target, extra_settings = _with_extra_options(fn)
-        command_cls = cls if target is fn else _with_extra_option_parsing(cls or TyperCommand)
+        qualname_parts = getattr(fn, "__qualname__", "").split(".")
 
-        kwargs: dict[str, Any] = {
-            "cls": command_cls,
-            "context_settings": {**extra_settings, **(context_settings or {})} or None,
-            "help": help_text,
-            "epilog": epilog,
-            "short_help": short_help_text,
-            "options_metavar": options_metavar,
-            "add_help_option": add_help_option,
-            "no_args_is_help": no_args_is_help,
-            "deprecated": deprecated,
-            "rich_help_panel": rich_help_panel,
-        }
+        # A module-level or nested function has no class that `add_typer` could read it from.
+        if len(qualname_parts) < 2 or qualname_parts[-2] == "<locals>":
+            msg = "command() without an app can only decorate methods"
+            raise TypeError(msg)
 
-        if alias_names:
-            for hidden_name in (command_name, *alias_names):
-                app.command(hidden_name, hidden=True, **kwargs)(target)
-
-        app.command(format_display_name(command_name, alias_names), hidden=hidden, **kwargs)(target)
+        setattr(fn, COMMAND_OPTIONS_ATTR, options)
 
         return fn
 
     return decorator
+
+
+def register_command(app: typer.Typer, fn: Callable[..., Any], options: dict[str, Any]) -> None:
+    """Register `fn` as a command of `app` with the keyword options of `command()`."""
+    command_name = options["name"] or get_command_name(fn.__name__)
+    alias_names = normalize_aliases(options["aliases"], name=command_name)
+
+    help_text = options["help"]
+    short_help_text = options["short_help"]
+
+    if options["ascii_name"] is not None:
+        body = help_text if help_text is not None else inspect.getdoc(fn)
+        help_text = get_ascii_help_text(
+            options["ascii_name"],
+            body=body,
+            font=options["ascii_font"],
+            markup_mode=app.rich_markup_mode,
+        )
+
+        if short_help_text is None:
+            short_help_text = first_paragraph(body) or BLANK_SHORT_HELP
+
+    target, extra_settings = _with_extra_options(fn)
+    cls = options["cls"]
+    command_cls = cls if target is fn else _with_extra_option_parsing(cls or TyperCommand)
+
+    kwargs: dict[str, Any] = {
+        "cls": command_cls,
+        "context_settings": {**extra_settings, **(options["context_settings"] or {})} or None,
+        "help": help_text,
+        "epilog": options["epilog"],
+        "short_help": short_help_text,
+        "options_metavar": options["options_metavar"],
+        "add_help_option": options["add_help_option"],
+        "no_args_is_help": options["no_args_is_help"],
+        "deprecated": options["deprecated"],
+        "rich_help_panel": options["rich_help_panel"],
+    }
+
+    if alias_names:
+        for hidden_name in (command_name, *alias_names):
+            app.command(hidden_name, hidden=True, **kwargs)(target)
+
+    app.command(format_display_name(command_name, alias_names), hidden=options["hidden"], **kwargs)(
+        target,
+    )
 
 
 def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dict[str, Any]]:

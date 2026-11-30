@@ -64,6 +64,29 @@ if __name__ == "__main__":
   [pyfiglet font](https://github.com/pwaller/pyfiglet) (default: `ansi_shadow`).
 - The banner is formatted for the app's `rich_markup_mode` (`"rich"`, `"markdown"` or `None`).
 
+## Classes as command groups
+
+Mark methods with `@command()` (no app) and pass the class to `add_typer`. Undecorated
+methods are not commands. Passing the class creates it per command call, so its
+`__init__` parameters (including typer-di `Depends`) become options of every command.
+
+```python
+class Users:
+    """Manage users."""
+
+    def __init__(self, db_url: str = typer.Option("sqlite:///app.db", "--db-url")) -> None:
+        self.db_url = db_url
+
+    @command(name="list", aliases=("ls",))
+    def list_users(self) -> None:
+        print(f"users in {self.db_url}")
+
+    def connect(self) -> None:  # helper, not a command
+        ...
+
+add_typer(app, Users, aliases=("u",))   # $ app u ls --db-url postgresql://...
+```
+
 ## Undeclared options with `**kwargs`
 
 Typer only accepts options that you declare. With `command`, a function that takes

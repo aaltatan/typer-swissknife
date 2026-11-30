@@ -8,6 +8,7 @@ from typer.core import TyperGroup
 from typer.main import solve_typer_info_help
 from typer.models import Default, DefaultPlaceholder, TyperInfo
 
+from ._class_group import build_class_app
 from ._helpers import BLANK_SHORT_HELP, first_paragraph, format_display_name, normalize_aliases
 from .ascii import DEFAULT_ASCII_FONT, get_ascii_help_text
 
@@ -20,7 +21,7 @@ _DEFAULT_TRUE: Final = Default(True)  # noqa: FBT003
 
 def add_typer(  # noqa: PLR0913
     app: typer.Typer,
-    sub_app: typer.Typer,
+    sub_app: typer.Typer | object,
     *,
     name: str | None = _DEFAULT_NONE,
     aliases: Iterable[str] | None = None,
@@ -44,7 +45,7 @@ def add_typer(  # noqa: PLR0913
     deprecated: bool = _DEFAULT_FALSE,
     # Rich settings
     rich_help_panel: str | None = _DEFAULT_NONE,
-) -> None:
+) -> typer.Typer:
     """Add `sub_app` to `app` as a command group, like `app.add_typer()`.
 
     Settings that are not passed here keep the values set on `sub_app` itself,
@@ -58,9 +59,18 @@ def add_typer(  # noqa: PLR0913
     drawn as an ASCII-art banner. The commands list still shows the plain
     help text.
 
+    `sub_app` can also be a class or an instance of one. Its methods marked
+    with `@command()` (without an app) become the commands of a new sub-app of
+    the same type as `app`, named after the class in kebab case, with the
+    class docstring as help. An instance is used as is. A class is
+    instantiated on every command call, and the parameters of its `__init__`
+    become parameters of every command, so `typer_di.Depends` can inject
+    into `__init__`.
+
     Args:
         app: The parent Typer app.
-        sub_app: The Typer app added as a command group.
+        sub_app: The Typer app added as a command group, or a class or
+            instance whose marked methods become the commands.
         name: The group name. Defaults to the name set on `sub_app`.
         aliases: Other names the group can be called by. A single string is
             treated as one alias.
@@ -84,9 +94,14 @@ def add_typer(  # noqa: PLR0913
         deprecated: Same as in `typer.Typer.add_typer`.
         rich_help_panel: Same as in `typer.Typer.add_typer`.
 
+    Returns:
+        The added sub-app, so more groups can be added to it.
+
     Raises:
         ValueError: If `aliases` are given but neither `name` nor `sub_app`
-            has a name, if an alias is empty, or if `ascii_name` is empty.
+            has a name, if an alias is empty, if `ascii_name` is empty, or if
+            a class has no marked methods or a parameter that cannot be a
+            command parameter.
 
     Example:
     ```python
@@ -101,6 +116,9 @@ def add_typer(  # noqa: PLR0913
     ```
 
     """
+    if not isinstance(sub_app, typer.Typer):
+        sub_app = build_class_app(app, sub_app)
+
     group_name = _resolve_name(name, sub_app)
     alias_names = normalize_aliases(aliases, name=group_name)
 
@@ -149,6 +167,8 @@ def add_typer(  # noqa: PLR0913
         display_name = _DEFAULT_NONE if name is None else name
 
     app.add_typer(sub_app, name=display_name, hidden=hidden, **kwargs)
+
+    return sub_app
 
 
 def _resolve_name(name: str | None, sub_app: typer.Typer) -> str | None:

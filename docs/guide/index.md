@@ -6,6 +6,7 @@ typer-swissknife has a handful of pieces. Each page covers one of them.
 | --- | --- | --- |
 | `command(app, aliases=...)` | a command callable by several names, listed once | [Commands and aliases](commands.md) |
 | `add_typer(app, sub_app, aliases=...)` | a command group callable by several names | [Command groups](groups.md) |
+| `add_typer(app, SomeClass)` with `@command()` methods | a class whose marked methods are a group's commands | [Classes as command groups](class-groups.md) |
 | `ascii_name=`, `get_ascii_help_text` | a pyfiglet banner at the top of a help page | [ASCII-art banners](ascii.md) |
 | `def fn(**kwargs)` with `command` | undeclared `--key value` options passed to `**kwargs` | [Undeclared options](extra-options.md) |
 

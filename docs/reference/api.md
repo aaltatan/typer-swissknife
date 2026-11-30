@@ -4,7 +4,7 @@
 
 ```py
 command(
-    app: typer.Typer,
+    app: typer.Typer | None = None,
     *,
     name: str | None = None,
     aliases: Iterable[str] | None = None,
@@ -29,7 +29,7 @@ decorator returns the function unchanged.
 
 | Parameter | Description |
 | --- | --- |
-| `app` | the Typer app to add the command to |
+| `app` | the Typer app to add the command to; leave it out to mark a method of a class passed to `add_typer` |
 | `name` | the command name; defaults to the function name in kebab case |
 | `aliases` | other names the command can be called by; a single string is one alias; duplicates and the name itself are dropped |
 | `ascii_name` | text drawn as a banner at the top of the help page |
@@ -54,7 +54,7 @@ Guide: [Commands and aliases](../guide/commands.md),
 ```py
 add_typer(
     app: typer.Typer,
-    sub_app: typer.Typer,
+    sub_app: typer.Typer | object,
     *,
     name: str | None = Default(None),
     aliases: Iterable[str] | None = None,
@@ -76,7 +76,7 @@ add_typer(
     hidden: bool = Default(False),
     deprecated: bool = Default(False),
     rich_help_panel: str | None = Default(None),
-) -> None
+) -> typer.Typer
 ```
 
 Add `sub_app` to `app` as a command group, like `app.add_typer()`. Parameters that are
@@ -85,7 +85,7 @@ not passed keep the values set on `sub_app` (in `typer.Typer(...)` or its callba
 | Parameter | Description |
 | --- | --- |
 | `app` | the parent Typer app |
-| `sub_app` | the Typer app added as a group |
+| `sub_app` | the Typer app added as a group, or a class or instance whose `@command()` methods become the commands |
 | `name` | the group name; defaults to the name set on `sub_app` |
 | `aliases` | other names the group can be called by; a single string is one alias |
 | `ascii_name` | text drawn as a banner at the top of the group's help page |
@@ -98,7 +98,9 @@ not passed keep the values set on `sub_app` (in `typer.Typer(...)` or its callba
 Raises `ValueError` if `aliases` are given but neither `name` nor `sub_app` has a name,
 if an alias is empty, or if `ascii_name` is empty.
 
-Guide: [Command groups](../guide/groups.md).
+Returns the added sub-app (the built one for a class), so more groups can be added to it.
+
+Guide: [Command groups](../guide/groups.md), [Classes as command groups](../guide/class-groups.md).
 
 ## `get_ascii_help_text`
 

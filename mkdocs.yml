@@ -47,6 +47,7 @@ nav:
       - guide/index.md
       - Commands and aliases: guide/commands.md
       - Command groups: guide/groups.md
+      - Classes as command groups: guide/class-groups.md
       - ASCII-art banners: guide/ascii.md
       - Undeclared options (**kwargs): guide/extra-options.md
   - Recipes: recipes.md
