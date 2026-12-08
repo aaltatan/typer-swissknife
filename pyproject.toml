@@ -1,6 +1,6 @@
 [project]
 name = "typer-swissknife"
-version = "0.3.1"
+version = "0.3.2"
 description = "lightweight companion library for Typer that helps you build cleaner, more expressive CLI applications."
 readme = "README.md"
 authors = [{ name = "aaltatan", email = "a.altatan@gmail.com" }]
@@ -9,7 +9,7 @@ dependencies = ["pyfiglet>=1.0.4", "typer>=0.26.8"]
 
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
 

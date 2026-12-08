@@ -4,7 +4,7 @@ site_url: https://aaltatan.github.io/typer-swissknife/
 repo_url: https://github.com/aaltatan/typer-swissknife
 repo_name: aaltatan/typer-swissknife
 edit_uri: edit/main/docs/
-copyright: GPL-3.0-or-later
+copyright: MIT
 
 theme:
   name: material

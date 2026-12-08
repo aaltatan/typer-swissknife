@@ -152,4 +152,4 @@ This package is intentionally compact and focused. As the project grows, the goa
 
 ## License
 
-typer-swissknife is licensed under the GNU General Public License v3 (GPLv3).
+MIT. See [LICENSE](LICENSE).
