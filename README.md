@@ -1,5 +1,7 @@
 # typer-swissknife
 
+![typer-swissknife banner](https://raw.githubusercontent.com/aaltatan/typer-swissknife/main/.github/social-preview.png)
+
 **Documentation: <https://aaltatan.github.io/typer-swissknife/>**
 
 typer-swissknife is a lightweight companion library for [Typer](https://typer.tiangolo.com/) that helps you build cleaner, more expressive CLI applications.
