@@ -1,5 +1,5 @@
 ---
-title: Typer CLI helpers: command aliases, banners and extra options
+title: "Typer CLI helpers: command aliases, banners and extra options"
 ---
 
 # typer-swissknife
