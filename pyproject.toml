@@ -1,6 +1,6 @@
 [project]
 name = "typer-swissknife"
-version = "0.3.2"
+version = "0.3.3"
 description = "lightweight companion library for Typer that helps you build cleaner, more expressive CLI applications."
 readme = "README.md"
 authors = [{ name = "aaltatan", email = "a.altatan@gmail.com" }]

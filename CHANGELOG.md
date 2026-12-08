@@ -4,6 +4,12 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] - 2026-12-08
+
+### Changed
+
+- The README shows the project banner at the top.
+
 ## [0.3.2] - 2026-12-08
 
 ### Changed
