@@ -1,3 +1,7 @@
+---
+title: Typer CLI helpers: command aliases, banners and extra options
+---
+
 # typer-swissknife
 
 **A lightweight companion library for [Typer](https://typer.tiangolo.com/).**
