@@ -304,7 +304,7 @@ class TestExtraOptions:
     @pytest.mark.parametrize(
         ("args", "error"),
         [
-            (("--num1", "abc"), "is not a valid int"),
+            (("--num1", "abc"), "Input should be a valid integer"),
             (("--num1",), "requires a value"),
             (("--num1", "--num2", "2"), "requires a value"),
             (("stray",), "unexpected extra argument"),
@@ -355,7 +355,7 @@ class TestExtraOptionTypes:
         result = run_command(invoke, flags, "flags", "--debug", "maybe")
 
         assert result.exit_code == 2
-        assert "maybe" in result.output
+        assert "Input should be a valid boolean" in result.output
 
     def test_converts_float(self, invoke: Invoke) -> None:
         received: dict[str, object] = {}
@@ -396,7 +396,7 @@ class TestExtraOptionTypes:
         result = run_command(invoke, paint, "paint", "--wall", "blue")
 
         assert result.exit_code == 2
-        assert "blue" in result.output
+        assert "Input should be 'red' or 'green'" in result.output
 
     def test_converts_with_any_callable(self, invoke: Invoke) -> None:
         received: dict[str, object] = {}
@@ -458,7 +458,7 @@ class TestExtraOptionValues:
         result = run_command(invoke, move, "move", "--dx=")
 
         assert result.exit_code == 2
-        assert "is not a valid int" in result.output
+        assert "Input should be a valid integer" in result.output
 
     @pytest.mark.parametrize("arg", ["-x", "-"])
     def test_rejects_short_options(self, invoke: Invoke, arg: str) -> None:

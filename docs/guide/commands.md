@@ -77,6 +77,9 @@ How it works:
 - An empty or whitespace-only alias raises `ValueError` at decoration time.
 - `aliases=()` or `aliases=None` registers a plain command, exactly like `@app.command()`.
 
+- Shell completion offers the name, or the alias being typed. A group class passed later as
+  `add_typer(..., cls=...)` or `@app.callback(cls=...)` replaces the one that does this.
+
 ### Hiding a command with aliases
 
 `hidden=True` hides the visible entry. The name and aliases are always hidden, so the

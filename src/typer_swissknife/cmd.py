@@ -3,16 +3,28 @@
 import functools
 import inspect
 from collections.abc import Callable, Iterable
-from typing import Any, Final
+from typing import (
+    Annotated,
+    Any,
+    Final,
+    NotRequired,
+    Required,
+    Unpack,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 import typer
-from typer._click.core import Command, Context, Parameter
+from typer._click.core import Command, Context, Parameter, ParameterSource
 from typer._click.exceptions import UsageError
 from typer._click.globals import get_current_context
 from typer.core import TyperCommand, TyperOption
 from typer.main import get_command_name
-from typer.models import CommandFunctionType, Default
+from typer.models import CommandFunctionType, Default, ParameterInfo
 
+from ._completion import enable_alias_completion
+from ._conversion import make_converter
 from ._helpers import BLANK_SHORT_HELP, first_paragraph, format_display_name, normalize_aliases
 from .ascii import DEFAULT_ASCII_FONT, get_ascii_help_text
 
@@ -51,9 +63,14 @@ def command(  # noqa: PLR0913
 
     When the function takes `**kwargs`, undeclared options such as
     `--num1 10` or `--num1=10` are collected into it, with dashes in the
-    name turned into underscores. Each value is converted with the
-    annotation of `**kwargs` (for example `**options: int`), or kept as a
-    string when it has none.
+    name turned into underscores. Each value is validated by Pydantic with
+    the annotation of `**kwargs` (for example `**options: int`), or kept as a
+    string when it has none. A list, set or tuple annotation collects every
+    value of a repeated option.
+
+    With `**options: Unpack[SomeTypedDict]`, the keys of the `TypedDict`
+    become declared options, shown in the help. Keys that are not required
+    are left out of `**kwargs` when the option is not given.
 
     Without `app`, the decorated method is only marked as a command, with
     these options. Nothing is registered until its class is passed to
@@ -84,7 +101,8 @@ def command(  # noqa: PLR0913
         A decorator that registers the function and returns it unchanged.
 
     Raises:
-        ValueError: If an alias is empty, or `ascii_name` is empty.
+        ValueError: If an alias is empty, `ascii_name` is empty, or a key of an
+            unpacked `TypedDict` has the name of another parameter.
         TypeError: If `app` is left out and the decorated function is not a
             method defined in a class.
 
@@ -164,7 +182,7 @@ def register_command(app: typer.Typer, fn: Callable[..., Any], options: dict[str
     target, extra_settings = _with_extra_options(fn)
     cls = options["cls"]
 
-    if target is not fn:
+    if extra_settings:
         cls = _with_extra_option_parsing(cls or _default_command_cls(app))
 
     kwargs: dict[str, Any] = {
@@ -184,6 +202,8 @@ def register_command(app: typer.Typer, fn: Callable[..., Any], options: dict[str
         kwargs["cls"] = cls
 
     if alias_names:
+        enable_alias_completion(app)
+
         for hidden_name in (command_name, *alias_names):
             app.command(hidden_name, hidden=True, **kwargs)(target)
 
@@ -216,7 +236,8 @@ def _default_command_cls(app: typer.Typer) -> type[TyperCommand]:
 def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dict[str, Any]]:
     """Wrap `fn` so undeclared options are passed to its `**kwargs`.
 
-    Returns `fn` and no context settings when it has no `**kwargs`.
+    Returns no context settings when `fn` has no `**kwargs`, or when they are an
+    unpacked `TypedDict`, whose keys become declared options.
     """
     signature = inspect.signature(fn)
     var_keyword = next((p for p in signature.parameters.values() if p.kind is p.VAR_KEYWORD), None)
@@ -226,10 +247,18 @@ def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dic
 
     annotation = var_keyword.annotation
 
+    if isinstance(annotation, str):
+        annotation = inspect.signature(fn, eval_str=True).parameters[var_keyword.name].annotation
+
+    if get_origin(annotation) is Unpack:
+        return _with_typed_dict_options(fn, signature, get_args(annotation)[0]), {}
+
+    convert = make_converter(annotation)
+
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         ctx = get_current_context()
-        extra = _parse_extra_options(ctx.args, annotation, ctx)
+        extra = _parse_extra_options(ctx.args, convert, ctx)
 
         clashes = extra.keys() & ctx.params.keys()
 
@@ -245,6 +274,68 @@ def _with_extra_options(fn: Callable[..., Any]) -> tuple[Callable[..., Any], dic
     )
 
     return wrapper, {"allow_extra_args": True, "ignore_unknown_options": True}
+
+
+def _with_typed_dict_options(
+    fn: Callable[..., Any],
+    signature: inspect.Signature,
+    typed_dict: Any,
+) -> Callable[..., Any]:
+    """Wrap `fn` so every key of `typed_dict`, the type of its `**kwargs`, is a declared option."""
+    params = [p for p in signature.parameters.values() if p.kind is not p.VAR_KEYWORD]
+    optional = typed_dict.__optional_keys__
+
+    for key, hint in get_type_hints(typed_dict, include_extras=True).items():
+        params.append(
+            inspect.Parameter(
+                key,
+                inspect.Parameter.KEYWORD_ONLY,
+                default=None if key in optional else inspect.Parameter.empty,
+                annotation=_option_annotation(hint, optional=key in optional),
+            ),
+        )
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        ctx = get_current_context()
+
+        for key in optional:
+            if ctx.get_parameter_source(key) is ParameterSource.DEFAULT:
+                del kwargs[key]
+
+        return fn(*args, **kwargs)
+
+    wrapper.__signature__ = signature.replace(parameters=params)  # type: ignore[attr-defined]
+
+    # Typer also reads the annotations, where a key may have the name of `**kwargs` itself.
+    wrapper.__annotations__ = {
+        p.name: p.annotation for p in params if p.annotation is not inspect.Parameter.empty
+    }
+
+    return wrapper
+
+
+def _option_annotation(hint: Any, *, optional: bool) -> Any:
+    """Return the annotation of a `TypedDict` key as one Typer reads as an option."""
+    while get_origin(hint) in (Required, NotRequired):
+        hint = get_args(hint)[0]
+
+    metadata: list[Any] = []
+
+    if get_origin(hint) is Annotated:
+        hint, *metadata = get_args(hint)
+
+    # Constraints stay on the inner type, so they do not apply to a missing value.
+    infos = [item for item in metadata if isinstance(item, ParameterInfo)]
+
+    for item in metadata:
+        if item not in infos:
+            hint = Annotated[hint, item]
+
+    if optional:
+        hint = hint | None
+
+    return Annotated[hint, infos[0] if infos else typer.Option()]
 
 
 class _ExtraOptionParsingMixin(Command):
@@ -309,9 +400,13 @@ def _move_extra_options_last(args: list[str], params: list[Parameter]) -> list[s
     return [*known, *extra]
 
 
-def _parse_extra_options(args: list[str], annotation: Any, ctx: Context) -> dict[str, Any]:
+def _parse_extra_options(
+    args: list[str],
+    convert: Callable[[list[str]], Any],
+    ctx: Context,
+) -> dict[str, Any]:
     """Parse `--key value` and `--key=value` pairs from `args` into a dict."""
-    options: dict[str, Any] = {}
+    values: dict[str, list[str]] = {}
     remaining = iter(args)
 
     for arg in remaining:
@@ -335,37 +430,15 @@ def _parse_extra_options(args: list[str], annotation: Any, ctx: Context) -> dict
 
             value = next_arg
 
+        values.setdefault(key, []).append(value)
+
+    options: dict[str, Any] = {}
+
+    for key, given in values.items():
         try:
-            options[key] = _convert(value, annotation)
-        except (ValueError, TypeError):
-            type_name = getattr(annotation, "__name__", str(annotation))
-            msg = f"Invalid value for {flag}: {value!r} is not a valid {type_name}."
+            options[key] = convert(given)
+        except ValueError as error:
+            msg = f"Invalid value for --{key.replace('_', '-')}: {error}"
             raise UsageError(msg, ctx) from None
 
     return options
-
-
-# Same spellings Click accepts for boolean options.
-_TRUE_VALUES: Final = frozenset({"1", "true", "t", "yes", "y", "on"})
-_FALSE_VALUES: Final = frozenset({"0", "false", "f", "no", "n", "off"})
-
-
-def _convert(value: str, annotation: Any) -> Any:
-    """Convert `value` with the `**kwargs` annotation, keeping it a string if there is none.
-
-    Raises:
-        ValueError: If `value` is not valid for `annotation`.
-
-    """
-    if annotation in (inspect.Parameter.empty, Any, str):
-        return value
-
-    if annotation is bool:
-        lowered = value.strip().lower()
-
-        if lowered not in _TRUE_VALUES | _FALSE_VALUES:
-            raise ValueError(value)
-
-        return lowered in _TRUE_VALUES
-
-    return annotation(value)

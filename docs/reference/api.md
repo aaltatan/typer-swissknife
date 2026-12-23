@@ -40,7 +40,8 @@ decorator returns the function unchanged.
 | `cls`, `context_settings`, `epilog`, `options_metavar`, `add_help_option`, `no_args_is_help`, `deprecated`, `rich_help_panel` | same as in `typer.Typer.command` |
 
 When the function takes `**kwargs`, undeclared `--key value` options are collected into
-it, converted with the `**kwargs` annotation. Your `context_settings` are merged over the
+it, validated by Pydantic with the `**kwargs` annotation. `Unpack[SomeTypedDict]` declares
+one typed option per key instead. Your `context_settings` are merged over the
 `allow_extra_args` / `ignore_unknown_options` settings this needs.
 
 Raises `ValueError` if an alias or `ascii_name` is empty, and `pyfiglet.FontNotFound`

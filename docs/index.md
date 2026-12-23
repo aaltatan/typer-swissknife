@@ -89,7 +89,7 @@ $ python app.py report sales --year 2026 --page-size=50
 sales {'year': 2026, 'page_size': 50}
 ```
 
-Each value is converted with the `**kwargs` annotation; a bad value is a normal usage error.
+Each value is validated by Pydantic with the `**kwargs` annotation; a bad value is a normal usage error.
 See [Undeclared options](guide/extra-options.md).
 
 ## Where to next

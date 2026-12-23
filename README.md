@@ -118,14 +118,15 @@ Abdullah {'num1': 10, 'page_size': 50}
 $ some-command Abdullah --num1 abc
 Usage: some-command [OPTIONS] NAME
 Try 'some-command --help' for help.
-┌─ Error ─────────────────────────────────────────────┐
-│ Invalid value for --num1: 'abc' is not a valid int. │
-└─────────────────────────────────────────────────────┘
+┌─ Error ─────────────────────────────────────────────────────────────────────────────────────────┐
+│ Invalid value for --num1: Input should be a valid integer, unable to parse string as an integer │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - Undeclared options can go before, between or after the arguments (`some-command --num1 10 Abdullah` works too).
 - Both `--key value` and `--key=value` work. Dashes in a name become underscores (`--page-size` gives `page_size`).
-- Each value is converted with the annotation of `**kwargs` (`int`, `float`, `bool`, ...).
+- Each value is validated by Pydantic with the annotation of `**kwargs` (`int`, `Literal`, `Annotated[int, Field(gt=0)]`, ...). `list[int]` collects a repeated option.
+- `**options: Unpack[SomeTypedDict]` gives each option its own type and lists it in `--help`.
   Without an annotation, values stay strings:
 
   ```python

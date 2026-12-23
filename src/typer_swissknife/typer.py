@@ -9,6 +9,7 @@ from typer.main import solve_typer_info_help
 from typer.models import Default, DefaultPlaceholder, TyperInfo
 
 from ._class_group import build_class_app
+from ._completion import enable_alias_completion
 from ._helpers import BLANK_SHORT_HELP, first_paragraph, format_display_name, normalize_aliases
 from .ascii import DEFAULT_ASCII_FONT, get_ascii_help_text
 
@@ -160,6 +161,8 @@ def add_typer(  # noqa: PLR0913
         if group_name is None:
             msg = "A name is required to register aliases; pass `name` or set it on the sub-app"
             raise ValueError(msg)
+
+        enable_alias_completion(app)
 
         for hidden_name in (group_name, *alias_names):
             app.add_typer(sub_app, name=hidden_name, hidden=True, **kwargs)

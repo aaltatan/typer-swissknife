@@ -1,11 +1,11 @@
 [project]
 name = "typer-swissknife"
-version = "0.3.3"
+version = "0.4.0"
 description = "lightweight companion library for Typer that helps you build cleaner, more expressive CLI applications."
 readme = "README.md"
 authors = [{ name = "aaltatan", email = "a.altatan@gmail.com" }]
 requires-python = ">=3.12"
-dependencies = ["pyfiglet>=1.0.4", "typer>=0.26.8"]
+dependencies = ["pydantic>=2.5.3", "pyfiglet>=1.0.4", "typer>=0.29.5"]
 
 classifiers = [
     "Programming Language :: Python :: 3",

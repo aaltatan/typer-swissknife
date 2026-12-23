@@ -4,6 +4,30 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- `**kwargs` values are validated by Pydantic, like declared parameters. `Literal`, unions
+  and `Annotated[int, Field(gt=0)]` work, and `datetime` accepts time zones.
+- A list, set or tuple annotation on `**kwargs` collects every value of a repeated option.
+- `**kwargs: Unpack[SomeTypedDict]` declares one typed option per key, listed in `--help`.
+- An agent skill, `typer-swissknife`, is included in the package.
+
+### Changed
+
+- Typer 0.29.5 or newer is required, and Pydantic is a direct dependency.
+- Error messages for invalid `**kwargs` values are now Pydantic's, such as
+  `Input should be a valid integer`.
+- Some `**kwargs` values are read differently: `int` accepts `5.0`, and `Decimal` rejects `NaN`.
+
+### Fixed
+
+- Shell completion offers `list` or the alias being typed instead of `list (ls, l)`, for
+  commands and groups.
+- An invalid `Decimal` in `**kwargs` is a usage error instead of a traceback.
+- String annotations of `**kwargs`, as with `from __future__ import annotations`, work.
+
 ## [0.3.3] - 2026-12-08
 
 ### Changed

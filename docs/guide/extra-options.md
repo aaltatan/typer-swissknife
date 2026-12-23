@@ -33,9 +33,9 @@ Abdullah {'num1': 10}
 $ python app.py some-command Abdullah --num1 abc
 Usage: app.py some-command [OPTIONS] NAME
 Try 'app.py some-command --help' for help.
-┌─ Error ─────────────────────────────────────────────┐
-│ Invalid value for --num1: 'abc' is not a valid int. │
-└─────────────────────────────────────────────────────┘
+┌─ Error ─────────────────────────────────────────────────────────────────────────────────────────┐
+│ Invalid value for --num1: Input should be a valid integer, unable to parse string as an integer │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## The rules
@@ -43,7 +43,7 @@ Try 'app.py some-command --help' for help.
 - Both `--key value` and `--key=value` work, and can be mixed.
 - Undeclared options can go before, between or after the arguments.
 - Dashes in the name become underscores: `--page-size` gives `page_size`.
-- A repeated option keeps its last value.
+- A repeated option keeps its last value, unless the annotation is a list, set or tuple.
 - Only long options (`--key`) are collected. `-x` is an error.
 
 The full syntax, including every error, is in
@@ -51,7 +51,8 @@ The full syntax, including every error, is in
 
 ## Value types
 
-Each value is converted with the annotation of `**kwargs`:
+Each value is validated by [Pydantic](https://docs.pydantic.dev/) with the annotation of
+`**kwargs`, as Typer does for declared parameters:
 
 | Annotation | `--x 5` gives | Notes |
 | --- | --- | --- |
@@ -60,16 +61,18 @@ Each value is converted with the annotation of `**kwargs`:
 | `float` | `5.0` | |
 | `bool` | | `1 true t yes y on` / `0 false f no n off`, any case |
 | an `Enum` | `Color("5")` | converted by **value** |
-| any callable, such as `Path` or your own function | `Path("5")` | `annotation(value)` |
+| `Path`, `Decimal`, `datetime`, `UUID`, ... | `Path("5")` | any type Pydantic supports |
+| `Literal["5", "6"]`, `int \| None` | `"5"`, `5` | |
+| `Annotated[int, Field(gt=0)]` | `5` | constraints are checked |
+| `list[int]` (also `set`, `tuple[int, ...]`) | `[5]` | `--x 5 --x 6` gives `[5, 6]` |
+| your own function, dataclass or class | `annotation("5")` | called with the string |
 
-A value the annotation rejects with `ValueError` or `TypeError` exits with a usage error
-such as `Invalid value for --num1: 'abc' is not a valid int.`
+A value Pydantic rejects exits with a usage error such as
+`Invalid value for --num1: Input should be greater than 0`.
 
-!!! warning "Other exceptions are not caught"
-    Only `ValueError` and `TypeError` become usage errors. `Decimal("abc")` raises
-    `decimal.InvalidOperation`, which surfaces as a traceback; wrap such types in a
-    converter that raises `ValueError`, as in the
-    [invoice recipe](../recipes.md#passing-arbitrary-amounts-through-to-a-function).
+!!! warning "Your own functions and classes"
+    They are called directly, and only `ValueError` and `TypeError` become usage errors.
+    Any other exception surfaces as a traceback.
 
 ```python
 from pathlib import Path
@@ -86,6 +89,42 @@ $ python app.py export --out report.txt --log run.log
 out .txt
 log .log
 ```
+
+## Typed options with `Unpack[TypedDict]`
+
+When you know the option names, describe them with a `TypedDict`. Every key gets its own type
+and becomes a declared Typer option:
+
+```python
+from typing import Annotated, TypedDict, Unpack
+
+from pydantic import Field
+
+
+class Filters(TypedDict, total=False):
+    owner: Annotated[str, typer.Option("--owner", "-o", help="Owner name.")]
+    page_size: Annotated[int, Field(gt=0)]
+
+
+@command(app)
+def search(text: str, **filters: Unpack[Filters]) -> None:
+    print(text, filters)
+```
+
+```console
+$ python app.py search bikes -o me --page-size 5
+bikes {'owner': 'me', 'page_size': 5}
+
+$ python app.py search bikes
+bikes {}
+```
+
+- The options are listed in `--help`, and unknown options are rejected.
+- A key that is not required (`total=False` or `NotRequired`) is left out of `**kwargs` when
+  the option is not given. A required key is a required option.
+- A key with the name of another parameter raises `ValueError` when the command is registered.
+
+The rest of this page is about undeclared options, without a `TypedDict`.
 
 ## Mixing with declared parameters
 

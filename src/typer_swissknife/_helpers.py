@@ -45,6 +45,13 @@ def format_display_name(name: str, aliases: tuple[str, ...]) -> str:
     return f"{name} ({', '.join(aliases)})"
 
 
+def split_display_name(display_name: str) -> tuple[str, ...]:
+    """Return the name and aliases in a display name, the reverse of `format_display_name`."""
+    name, _, aliases = display_name.partition(" (")
+
+    return (name, *aliases.removesuffix(")").split(", ")) if aliases else (name,)
+
+
 def first_paragraph(text: str | None) -> str | None:
     """Return the first paragraph of `text` on one line, or `None` if it is empty."""
     if not text:

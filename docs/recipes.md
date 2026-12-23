@@ -107,12 +107,10 @@ if __name__ == "__main__":
 ## Passing arbitrary amounts through to a function
 
 An `invoice` command forwards any `--name AMOUNT` option to a calculation, without
-declaring each one. `Decimal("free")` raises `decimal.InvalidOperation`, which is not a
-`ValueError`, so a small converter turns it into one; a bad amount is then a clean usage
-error instead of a traceback.
+declaring each one. A bad amount is a clean usage error.
 
 ```python
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 import typer
 
@@ -121,15 +119,8 @@ from typer_swissknife import command
 app = typer.Typer()
 
 
-def money(value: str) -> Decimal:
-    try:
-        return Decimal(value)
-    except InvalidOperation:
-        raise ValueError(value) from None
-
-
 @command(app, aliases=("inv",))
-def invoice(customer: str, **adjustments: money) -> None:
+def invoice(customer: str, **adjustments: Decimal) -> None:
     """Print the invoice total for CUSTOMER.
 
     Any --name AMOUNT option is added to the base price of 100,
@@ -155,7 +146,7 @@ acme: 97.50
 
 $ python app.py inv acme --shipping free
 ...
-│ Invalid value for --shipping: 'free' is not a valid money. │
+│ Invalid value for --shipping: Input should be a valid decimal │
 ```
 
 ## Template variables for a render command

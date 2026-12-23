@@ -102,7 +102,7 @@ class TestTyperDI:
         result = invoke(make_greet_app({}), "greet", "Abdullah", "--num1", "abc")
 
         assert result.exit_code == 2
-        assert "is not a valid int" in result.output
+        assert "Input should be a valid integer" in result.output
 
     def test_rejects_option_named_after_dependency_argument(self, invoke: Invoke) -> None:
         app = make_app()
